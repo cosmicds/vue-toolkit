@@ -1,4 +1,4 @@
-import{n as e}from"./rolldown-runtime-BCiCTKAo.js";import{Z as t}from"./iframe-BuuU6G8b.js";import{C as n,t as r}from"./src-DtivRFP9.js";var i,a,o,s;function c(){return(c=e((()=>{r(),i=t(),a={component:n,tags:[`autodocs`],title:`Vue Toolkit/Components/Gallery`},o={render:e=>{let t=(0,i.engineStore)();return{components:{Gallery:n,WWTComponent:i.WWTComponent},template:`
+import{n as e}from"./rolldown-runtime-BCiCTKAo.js";import{Z as t}from"./iframe-DjLnJh2H.js";import{C as n,t as r}from"./src-BWSZVYKG.js";var i,a,o,s;function c(){return(c=e((()=>{r(),i=t(),a={component:n,tags:[`autodocs`],title:`Vue Toolkit/Components/Gallery`},o={render:e=>{let t=(0,i.engineStore)();return{components:{Gallery:n,WWTComponent:i.WWTComponent},template:`
         <div>
           <WWTComponent
             wwtNamespace="storybook"
