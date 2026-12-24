@@ -1,4 +1,5 @@
 import type { Decorator } from "@storybook/vue3";
+import { expect } from "@storybook/test";
 
 export const descriptionDecorator: Decorator = (_story, parameters) => ({
   template: `
@@ -24,6 +25,6 @@ export function styleColor(color: string): string {
   return rgb;
 }
 
-export async function sleep(ms: number): Promise<void> {
-  return new Promise((resolve, _reject) => setTimeout(resolve, ms));
+export async function expectWithinTolerance(observed: number, expected: number, tolerance: number) {
+  expect(Math.abs(observed - expected)).toBeLessThanOrEqual(tolerance);
 }

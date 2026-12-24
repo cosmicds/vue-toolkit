@@ -152,6 +152,27 @@ export function simpleMarkdownParse(text: string): string {
   return italicReplaced;
 }
 
+/**
+ * Restricts a given value to lie within the specified range.
+ * If the value is less than the minimum, returns the minimum.
+ * If the value is greater than the maximum, returns the maximum.
+ * Otherwise, returns the input value unchanged.
+ *
+ * @param value The value to clamp
+ * @param minValue The minimum allowed value
+ * @param maxValue The maximum allowed value
+ * @returns The restricted value
+ */
 export function clamp(value: number, minValue: number, maxValue: number): number {
   return Math.min(maxValue, Math.max(minValue, value));
+}
+
+/**
+ * Returns a promise that will do nothing and then resolve after
+ * the specified time
+ *
+ * @param ms The time to sleep, in milliseconds
+ */
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
