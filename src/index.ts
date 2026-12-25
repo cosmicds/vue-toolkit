@@ -1,8 +1,6 @@
 import type { BackgroundImageset } from "./background";
 import { skyBackgroundImagesets } from "./background";
 
-import type { KeyPressInfo, KeyboardControlSettings } from "./keyboard";
-
 import { useFullscreen } from "./composables/fullscreen";
 import type { PositionCoords } from "./composables/geolocation";
 import { useGeolocation } from "./composables/geolocation";
@@ -10,7 +8,6 @@ import { usePlaybackControl } from "./composables/playbackControl";
 import { useTour, type BaseTourStepContent, type Tour } from "./composables/tour";
 import type { WindowShape } from "./composables/windowShape";
 import { useWindowShape } from "./composables/windowShape";
-import { useWWTKeyboardControls } from "./composables/wwtKeyboard";
 import { useDataTracking, type DataTrackingOptions } from "./composables/dataTracking";
 
 import AttentionHook from "./components/AttentionHook.vue";
@@ -37,8 +34,6 @@ import WwtHud from "./components/WwtHud.vue";
 export {
   BackgroundImageset,
   BaseTourStepContent,
-  KeyPressInfo,
-  KeyboardControlSettings,
   PositionCoords,
   Tour,
   WindowShape,
@@ -52,7 +47,6 @@ export {
   usePlaybackControl,
   useTour,
   useWindowShape,
-  useWWTKeyboardControls,
   useDataTracking,
   DataTrackingOptions,
 
@@ -83,3 +77,4 @@ export * from "./privacy";
 export * from "./types";
 export * from "./utils";
 export * from "./tracking_timer";
+export * from "./keyboard";

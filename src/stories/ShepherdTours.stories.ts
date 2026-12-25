@@ -9,7 +9,6 @@ import "./shepherd_tours.css";
 import "../styles/shepherd_tours.less";
 
 const meta: Meta = {
-  tags: ["autodocs"],
   title: "Vue Toolkit/Utilities/ShepherdTours",
 };
 

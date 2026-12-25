@@ -1,118 +1,200 @@
-/** Class representing a key press */
-export class KeyPressInfo {
-  /** The code of the key that was pressed */
+import type { FrameCallback } from "@wwtelescope/engine";
+
+import type { WWTEngineStore } from "./types";
+
+const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
+export type Modifier = typeof MODIFIERS[number];
+export type ModifierState = Record<Modifier, boolean>;
+
+interface KeyPressInfo {
   code: string;
-  /** Whether the control modifier was pressed */
-  ctrl: boolean;
-  /** Whether the alt modifier was pressed */
-  alt: boolean;
-  /** Whether the shift modifier was pressed */
-  shift: boolean;
-  /** Whether the meta modifier was pressed */
-  meta: boolean;
-
-  /**
-    * Create an instance of key press information
-    * @param code The key code describing the keypress
-    * @param modifiers An object of boolean values describing which modifier keys were pressed down
-    */
-  constructor(
-    code: string,
-    modifiers?: {
-      ctrl?: boolean;
-      alt?: boolean;
-      shift?: boolean;
-      meta?: boolean;
-    }
-  ) {
-    this.code = code;
-    this.ctrl = modifiers?.ctrl ?? false;
-    this.alt = modifiers?.alt ?? false;
-    this.shift = modifiers?.shift ?? false;
-    this.meta = modifiers?.meta ?? false;
-  }
-
-  /**
-    * Determine whether a keyboard event matches this key press information
-    * @param event - The keyboard event to test
-    * @returns Whether or not the given event matches
-    */
-  matches(event: KeyboardEvent): boolean {
-    return (
-      event.code === this.code &&
-      event.ctrlKey === this.ctrl &&
-      event.altKey === this.alt &&
-      event.shiftKey === this.shift &&
-      event.metaKey === this.meta
-    );
-  }
+  modifiers?: Partial<ModifierState>;
 }
 
-/** Type describing the possible WWT actions */
-type ActionType = KeyboardControlSettings["actionTypes"][number];
+type MoveAction = `move${"Up"|"Down"|"Left"|"Right"}`;
+type ZoomAction = `zoom${"In"|"Out"}`;
+const ROLL_ACTIONS = ["rollClockwise", "rollCounterClockwise"] as const;
+type RollAction = typeof ROLL_ACTIONS[number];
+type Action = MoveAction | ZoomAction | RollAction;
 
-/**
-  * Class describing keyboard control settings for WorldWide Telescope actions
-  */
-export class KeyboardControlSettings {
-  /** A list of key presses that should result in zooming in */
-  zoomIn: KeyPressInfo[];
-  /** A list of key presses that should result in zooming out */
-  zoomOut: KeyPressInfo[];
-  /** A list of key presses that should result in moving the view up */
-  moveUp: KeyPressInfo[];
-  /** A list of key presses that should result in moving the view down */
-  moveDown: KeyPressInfo[];
-  /** A list of key presses that should result in moving the view left */
-  moveLeft: KeyPressInfo[];
-  /** A list of key presses that should result in moving the view right */
-  moveRight: KeyPressInfo[];
-  /** A value describing how much to move on a movement press. Larger means more movement. */
+type ActionKeys = Record<Action,KeyPressInfo[]>;
+
+export type WWTControlHandlerOptions = Partial<ActionKeys> & {
+  target?: EventTarget;
+  moveAmount?: number;
+  zoomFactor?: number;
+  rollMax?: number;
+  rollAcceleration?: number;
+  active?: boolean;
+};
+
+export class WWTKeyboardControlHandler {
+  store: WWTEngineStore;
   moveAmount: number;
+  zoomFactor: number;
+  rollMax: number;
+  rollAcceleration: number;
+  target: EventTarget;
 
-  constructor({
-    zoomIn = [new KeyPressInfo("KeyI")],
-    zoomOut = [new KeyPressInfo("KeyO")],
-    moveUp = [new KeyPressInfo("KeyW")],
-    moveLeft = [new KeyPressInfo("KeyA")],
-    moveDown = [new KeyPressInfo("KeyS")],
-    moveRight =[new KeyPressInfo("KeyD")],
-    moveAmount = 20
-  }) {
-    this.zoomIn = zoomIn;
-    this.zoomOut = zoomOut;
-    this.moveUp = moveUp;
-    this.moveDown = moveDown;
-    this.moveLeft = moveLeft;
-    this.moveRight = moveRight;
-    this.moveAmount = moveAmount;
-  }
+  #active: boolean;
+  #keysPressed: Set<string>;
+  #actionKeys: ActionKeys;
+  #modifierState: ModifierState;
+  #rollAmount: number;
+  #keydownHandler: EventListener;
+  #keyupHandler: EventListener;
+  #frameCallback: FrameCallback;
 
-  // This is to make sure that we can't make a listener for an action type that doesn't exist
-  readonly actionTypes = [
-    "zoomIn",
-    "zoomOut",
-    "moveUp",
-    "moveDown",
-    "moveLeft",
-    "moveRight",
-  ] as const;
-  
-  /** Make a listener for a given WWT action
-    * @param actionName - The WWT action to make a listener for
-    * @param action - Function to execute when the given WWT action occurs
-    * @returns The key event listener for the desired behavior 
-    */
-  makeListener(
-    actionName: ActionType,
-    action: () => void
-  ): (event: KeyboardEvent) => void {
-    return (event) => {
-      for (const keyPress of this[actionName]) {
-        if (keyPress.matches(event)) {
-          action();
-        }
+  constructor(
+    store: WWTEngineStore,
+    options?: WWTControlHandlerOptions,
+  ) {
+    this.store = store;
+    this.target = options?.target ?? window;
+
+    this.moveAmount = options?.moveAmount ?? 10;
+    this.zoomFactor = options?.zoomFactor ?? 1.05;
+    this.rollMax = Math.abs(options?.rollMax ?? 75);
+    this.rollAcceleration = options?.rollAcceleration ?? 0.7;
+    this.#rollAmount = 0;
+
+    this.#active = options?.active ?? true;
+    this.#modifierState = { ctrl: false, alt: false, shift: false, meta: false };
+    this.#keysPressed = new Set();
+    this.#actionKeys = {
+      zoomIn: options?.zoomIn ?? [{ code: "KeyI" }],
+      zoomOut: options?.zoomOut ?? [{ code: "KeyO" }],
+      moveUp: options?.moveUp ?? [{ code: "KeyW" }],
+      moveLeft: options?.moveLeft ?? [{ code: "KeyA" }],
+      moveDown: options?.moveDown ?? [{ code: "KeyS" }],
+      moveRight: options?.moveRight ?? [{ code: "KeyD" }],
+      rollClockwise: options?.rollClockwise ?? [{ code: "KeyQ" }],
+      rollCounterClockwise: options?.rollCounterClockwise ?? [{ code: "KeyE" }],
+    };
+
+    this.#keydownHandler = ((event: KeyboardEvent) => {
+      this.#keysPressed.add(event.code);
+      this.#updateModifierState(event);
+    }) as EventListener;
+
+    this.#keyupHandler = ((event: KeyboardEvent) => {
+      this.#keysPressed.delete(event.code);
+      this.#updateModifierState(event);
+    }) as EventListener;
+
+    this.target.addEventListener("keydown", this.#keydownHandler);
+    this.target.addEventListener("keyup", this.#keyupHandler);
+    this.#frameCallback = () => {
+      if (this.#active) {
+        this.#doActions();
       }
     };
+    this.store.waitForReady().then(() => {
+      this.store.addFrameCallback(this.#frameCallback);
+    });
   }
+
+  [Symbol.dispose]() {
+    this.target.removeEventListener("keydown", this.#keydownHandler);
+    this.target.removeEventListener("keyup", this.#keyupHandler);
+    this.store.removeFrameCallback(this.#frameCallback);
+  }
+
+  #updateModifierState(event: KeyboardEvent) {
+    this.#modifierState = {
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      shift: event.metaKey,
+      meta: event.metaKey,
+    };
+  }
+
+  #modifierSatisfied(info: KeyPressInfo, modifier: keyof ModifierState) {
+    const modifiers: Partial<ModifierState> | undefined = info.modifiers;
+    const infoCheck = modifiers ? modifiers[modifier] : undefined;
+    return !infoCheck || this.#modifierState[modifier];
+  }
+
+  #infoSatisfied(info: KeyPressInfo) {
+    if (!(this.#keysPressed.has(info.code) || !!info.modifiers)) {
+      return false;
+    }
+    return MODIFIERS.every(mod => this.#modifierSatisfied(info, mod));
+  }
+
+  #actionSatisfied(action: Action) {
+    const keys = this.#actionKeys[action];
+    return keys.some(key => this.#infoSatisfied(key));
+  }
+
+  #updateRollAmount() {
+    const accCW = this.#actionSatisfied("rollClockwise") ? 1 : 0;
+    const accCCW = this.#actionSatisfied("rollCounterClockwise") ? -1 : 0;
+    const rollSign = Math.sign(this.#rollAmount);
+    let acceleration: number;
+    if (accCW === 0 && accCCW === 0) {
+      if (this.#rollAmount === 0) {
+        return;
+      }
+      acceleration = (rollSign >= 0 ? -1 : 1) * 10;
+    } else {
+      acceleration = accCW + accCCW;
+    }
+    const rollAmount = this.#rollAmount + this.rollAcceleration * acceleration;
+    const rollAbs = Math.min(this.rollMax, Math.abs(rollAmount));
+    const accelerationSign = Math.sign(acceleration);
+    if (rollSign !== accelerationSign && rollSign !== 0) {
+      this.#rollAmount = 0;
+    } else {
+      this.#rollAmount = rollAmount > 0 ? rollAbs : -rollAbs;
+    }
+  }
+
+  #doActions() {
+    // Zooming
+    let zoomFactor = 1;
+    if (this.#actionSatisfied("zoomIn")) {
+      zoomFactor /= this.zoomFactor;
+    }
+    if (this.#actionSatisfied("zoomOut")) {
+      zoomFactor *= this.zoomFactor;
+    }
+    if (zoomFactor != 1) {
+      this.store.zoom(zoomFactor);
+    }
+
+    // Moving
+    const move = { x: 0, y: 0 };
+    if (this.#actionSatisfied("moveLeft")) {
+      move.x += this.moveAmount;
+    }
+    if (this.#actionSatisfied("moveRight")) {
+      move.x -= this.moveAmount;
+    }
+    if (this.#actionSatisfied("moveUp")) {
+      move.y += this.moveAmount;
+    }
+    if (this.#actionSatisfied("moveDown")) {
+      move.y -= this.moveAmount;
+    }
+    if (move.x != 0 || move.y != 0) {
+      this.store.move(move);
+    }
+
+    // Rolling
+    if (ROLL_ACTIONS.some(action => this.#actionSatisfied(action))) {
+      this.#updateRollAmount();
+      this.store.tilt({ x: this.#rollAmount, y: this.#rollAmount });
+    }
+
+  }
+
+  isActive(): boolean {
+    return this.#active;
+  }
+
+  setActive(active: boolean) {
+    this.#active = active;
+  }
+
 }

@@ -15,7 +15,6 @@ declare module "@wwtelescope/engine" {
 }
 
 const meta: Meta = {
-  tags: ["autodocs"],
   title: "Vue Toolkit/Utilities/Horizon & Sky",
 };
 
